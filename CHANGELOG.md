@@ -1,6 +1,7 @@
 # Cambios
 
 Lo mismo que muestra la app en Más › Versiones. La más nueva va primero.
+
 ## 3.6 · Hoy en una línea — 11 dic 2026
 
 Cada ejercicio de Hoy ocupa una línea: los hechos con ✓ y lo que hiciste, los pendientes con series, reps y carga. La tarjeta abierta dice qué serie vas («serie 1 de 3») y el plan en una línea, con ↓10 % si vuelves tras una pausa. Sin avisos repetidos ni ayudas largas; la explicación sigue en Detalles y en el historial.
