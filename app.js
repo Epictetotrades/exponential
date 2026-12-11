@@ -7,6 +7,7 @@
 /* ── versión: súbela en cada publicación (y la etiqueta vX.Y en git). Después de x.9 sigue (x+1).0:
    «1.10» se lee 1,1 y parece anterior a la 1.9. ── */
 const VERSIONES = [
+  {n: "3.6", nombre: "Hoy en una línea", fecha: "11 dic 2026", txt: "Cada ejercicio de Hoy ocupa una línea: los hechos con ✓ y lo que hiciste, los pendientes con series, reps y carga. La tarjeta abierta dice qué serie vas («serie 1 de 3») y el plan en una línea, con ↓10 % si vuelves tras una pausa. Sin avisos repetidos ni ayudas largas; la explicación sigue en Detalles y en el historial."},
   {n: "3.5", nombre: "Tus ejercicios y más movimientos", fecha: "25 nov 2026", txt: "En Año, «Tus ejercicios» lista todo lo que has hecho con tu última vez y tu mejor serie; al tocar uno se abre su historial, que ahora incluye tus sesiones del Workout Tracker (solo como historial: no son semanas). En «Hiciste › Otro…» eliges entre 243 movimientos por músculo o buscas por nombre; los que ya escribiste aparecen primero. Al abrir, la app se pone en la semana más nueva en que ya anotaste."},
   {n: "3.4", nombre: "Menos ruido", fecha: "24 nov 2026", txt: "La barra inferior muestra el nombre completo del ejercicio, en dos líneas si hace falta. Los ejercicios hechos ya no muestran «Detalles». La explicación del calentamiento sale las 3 primeras veces; después quedan solo los botones."},
   {n: "3.3", nombre: "Más claro y registro firme", fecha: "24 nov 2026", txt: "«Próxima» va en una línea sin repetir el nombre, la tarjeta abierta muestra PLAN y ANTES alineados, y el aviso de vuelta completo sale solo en el primer ejercicio del día. El registro de uso sube al abrir, al salir y como mucho cada 5 minutos; si falla, queda en el teléfono hasta poder subirlo, no se duplica y anota también los errores de la app."},
@@ -888,7 +889,6 @@ function feedbackHtml(s, d, it, prev) {
         const actual = rmDe(s.w, lift), v = r05(est);
         fb = `<div class="prox"><span class="k">MÁXIMO</span><span>Tu registro estima un máximo de ≈ ${kg(v)} (usas ${kg(actual)}).${Math.abs(v - actual) / actual >= 0.02 ? ` <button class="link-btn" data-setrm="${lift}" data-v="${v}" data-w="${s.w}">Usar ${kg(v)} como máximo</button>` : ""}</span></div>`;
       } else if (prev.sets.some(x => x.rpe != null)) fb = `<p class="hint">Con tanto margen hasta el fallo, el máximo no se puede estimar bien (p.115, p.120). Para estimarlo sirve una serie de 1–3 reps a RPE 8–9 (p.118).</p>`;
-      else fb = `<p class="hint">Anota el RPE de alguna serie para estimar tu máximo.</p>`;
     }
     if (it.k === "acc" && PROG[h.id] && PROG[h.id].w === s.w) fb = `<div class="prox"><span class="k">PRÓXIMA</span><span>${h.id !== it.ex ? esc(h.n) + ": " : ""}<b class="mono">${kg(PROG[h.id].next)}</b> · ${esc(PROG[h.id].motivo)}.</span></div>`;
   }
@@ -906,51 +906,66 @@ function calorAyuda(id) {
   try { localStorage.setItem("exp-calor-ayuda", JSON.stringify(v)); } catch (e) {}
   return true;
 }
+/* ── Hoy compacto: una línea por ejercicio; lo largo queda en Detalles y en el historial ── */
+const nombreCorto = n => String(n).replace(/\s*\([^)]*\)\s*$/, "").replace(/^Elevación de gemelos/, "Gemelos").replace(/^Copenhagen.*/, "Copenhagen") || n;
+const planCorto = (s, it) => planTxt(s, it).replace(/ · RPE .*$/, "").replace("≈ ", "").replace("peso corporal", "corporal");
+function resumenCorto(sets) {
+  if (!sets || !sets.length) return "";
+  const kgs = sets.map(x => num(x.kg) || 0), reps = sets.map(x => x.reps ?? "?");
+  if (sets.some(x => x.lado)) return resumen(sets);
+  if (kgs.every(k => k === kgs[0])) {
+    const r = reps.every(x => x === reps[0]) ? `${sets.length} × ${reps[0]}` : reps.join("/");
+    return kgs[0] ? `${r} · ${kg(kgs[0])}` : `${r} reps`;
+  }
+  return resumen(sets);
+}
 function itemRow(s, d, it) {
-  if (it.k === "nota") return `<div class="paso nota"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo"><b>${esc(it.n)}</b><span>${esc(it.txt)}</span></div></div>`;
+  if (it.k === "nota") return `<div class="paso nota"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo"><details class="nota-d"><summary><b>${esc(it.n)}</b></summary><span>${esc(it.txt)}</span></details></div></div>`;
   if (it.k === "pot") return `<div class="paso pot"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo"><span class="tag">Potencia · descanso ${descanso(it)}</span><b class="nombre">${esc(it.n)}</b><span class="v">${esc(planTxt(s, it))}</span>${it.txt ? `<span class="hint">${esc(it.txt)}</span>` : ""}</div></div>`;
   const key = claveDe(d.id, it), prev = (LOG[s.w] || {})[key];
   const [cls, txt] = estadoItem(s, it, prev);
   const h = registrado(prev) ? hechoDe(prev, it) : null;
   const hecho = !h ? "" : prev.omitido ? "No lo hiciste" : (h.id !== it.ex ? h.n + ": " : "") + resumen(prev.sets);
   const det = detalleTxt(s, it);
-  const extra = feedbackHtml(s, d, it, prev) + (det.length && !(registrado(prev) && ui.abierto !== key) ? `<details class="more"><summary>Detalles</summary><div>${det.map(esc).join("<br>")}</div></details>` : "");
+  const fb = feedbackHtml(s, d, it, prev);
   const abierto = ui.abierto === key && edit && edit.key === key && edit.w === s.w;
-  if (!abierto) return `<div class="paso ${cls}"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo">
-    <button class="ex" data-abrir="${esc(key)}" aria-expanded="false">
-      <span class="ex-h"><b class="nombre">${esc(conMeta(it.n))}</b><span class="chip ${cls}">${txt}</span></span>
-      <span class="kv"><span class="k">PLAN</span><span class="v">${esc(planTxt(s, it))}</span>${hecho ? `<span class="k">HECHO</span><span class="v fuerte">${esc(hecho)}</span>` : ""}</span>
-      ${vueltaHtml(s, it, prev, d)}
+  if (!abierto) {
+    const der = !h ? planCorto(s, it) : prev.omitido ? txt : (cls === "par" ? `${nHechas(prev, it)}/${nSeries(it)} · ` : "✓ ") + resumenCorto(prev.sets);
+    return `<div class="paso ${cls}"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo">
+    <button class="ex linea1" data-abrir="${esc(key)}" aria-expanded="false" aria-label="${esc(conMeta(it.n))} · ${esc(txt)}${hecho ? " · " + esc(hecho) : " · plan " + esc(planTxt(s, it))}">
+      <span class="ex-h"><b class="nombre">${esc(nombreCorto(h && h.id !== it.ex ? h.n : conMeta(it.n)))}</b><span class="lado-r${h && !prev.omitido ? " fuerte" : ""}">${esc(der)}</span></span>
       ${prev && prev.com ? `<span class="cita">“${esc(prev.com)}”</span>` : ""}
-    </button>${extra}</div></div>`;
+    </button>${fb}</div></div>`;
+  }
+  const extra = fb + (det.length ? `<details class="more"><summary>Detalles</summary><div>${det.map(esc).join("<br>")}</div></details>` : "");
   const sets = prev && prev.sets && !prev.omitido ? prev.sets : [];
-  const tags = [esBasico(it) ? "Básico" : it.prio ? "Prioridad" : "", it.lado ? "por lado" : "", "descanso " + descanso(it)].filter(Boolean).join(" · ");
+  const vuelve = vueltaHtml(s, it, prev, d) ? vueltaDe(it) : null;
+  const linea = [planTxt(s, it), it.lado ? "por lado" : "", vuelve ? (vuelve.kg ? "↓10 % (vuelves)" : "menos reps (vuelves)") : ""].filter(Boolean).join(" · ");
   const hh = hechoDe(prev, it), barra = CON_BARRA.has(hh.id);
   // calentamiento (p.224): solo en los básicos y antes de la primera serie de trabajo
   const pasos = it.k === "main" && !sets.length ? calentamiento(it, cargaVuelta(s, it, cargaSugerida(s, it, hh.id)), barra) : [];
   const listos = ui.calor[key] || [];
   const calor = pasos.length ? `<div class="calor"><span class="k acc">Calentamiento · ${listos.length} de ${pasos.length} <span class="pg">p.224</span></span>
       <div class="scs">${pasos.map((t, i) => `<button class="sc ${listos.includes(i) ? "hecha" : "nueva"}" data-calor="${esc(key)}" data-i="${i}" aria-pressed="${listos.includes(i)}">${listos.includes(i) ? ICON.ok : ""}${esc(t)}</button>`).join("")}</div>
-      ${calorAyuda(s.w + key) ? `<span class="hint">Sube por el 50 al 90 % de tu carga de trabajo. Toca cada uno al hacerlo; no se guarda como serie.</span>` : ""}</div>` : "";
+      </div>` : "";
   const lados = it.lado ? `<div class="seg lado" style="--n:2;margin-top:0" role="group" aria-label="Pierna">${[["izq", "Izquierda"], ["der", "Derecha"]].map(([v, n]) => `<button data-lado="${v}" aria-pressed="${edit.lado === v}">${n}</button>`).join("")}</div>
-      ${sets.some(x => x.lado) ? `<span class="hint">Esta semana ·${["izq", "der"].map(l => `${l === "izq" ? "izquierda" : "derecha"}: ${sets.filter(x => x.lado === l).map(x => x.reps).join(", ") || "—"}`).join(" · ")} reps</span>` : ""}` : "";
+      ${false ? `<span class="hint">Esta semana ·${["izq", "der"].map(l => `${l === "izq" ? "izquierda" : "derecha"}: ${sets.filter(x => x.lado === l).map(x => x.reps).join(", ") || "—"}`).join(" · ")} reps</span>` : ""}` : "";
   const disc = barra && discos(edit.kg) ? `<div class="discos">Por lado: <b class="mono" id="discos-v">${esc(discos(edit.kg))}</b> · barra de 20 kg</div>` : "";
   const chips = sets.map((x, i) => `<button class="sc hecha${i === edit.idx ? " sel" : ""}" data-editset="${i}" aria-pressed="${i === edit.idx}" aria-label="Editar la serie ${i + 1}">${ICON.ok}${i + 1} · ${esc(serieTxt(x))}</button>`).join("")
     + `<button class="sc nueva${edit.idx === sets.length ? " sel" : ""}" data-editset="${sets.length}" aria-pressed="${edit.idx === sets.length}">${sets.length + 1} · ${edit.idx === sets.length ? "en curso" : "nueva"}</button>`;
   return `<div class="paso abierto ${cls}"><div class="riel"><i class="nodo"></i><s></s></div><div class="cuerpo">
     <div class="tarjeta">
       <button class="ex" data-abrir="${esc(key)}" aria-expanded="true">
-        <span class="ex-h"><b class="nombre">${esc(hechoNuevo(prev, it).id !== it.ex ? hechoNuevo(prev, it).n : conMeta(it.n))}</b><span class="tag">${esc(tags)}</span></span>${hechoNuevo(prev, it).id !== it.ex ? `<span class="hint">En lugar de ${esc(nombrePlan(it))}. Para volver, elige el del plan en «Hiciste».</span>` : ""}
-        ${(vh => `<span class="kv"><span class="k">PLAN</span><span class="v">${esc(planTxt(s, it))}</span>${vh ? "" : antesHtml(s, it, key)}</span>${vh}`)(vueltaHtml(s, it, prev, d))}
+        <span class="ex-h"><b class="nombre">${esc(hechoNuevo(prev, it).id !== it.ex ? hechoNuevo(prev, it).n : conMeta(it.n))}</b><span class="lado-r">serie ${(n => it.lado ? Math.floor(n / 2) + 1 : n + 1)(Math.min(edit.idx, sets.length))} de ${it.lado ? +it.sets || 1 : nSeries(it)}</span></span>${hechoNuevo(prev, it).id !== it.ex ? `<span class="hint">En lugar de ${esc(nombrePlan(it))}. Para volver, elige el del plan en «Hiciste».</span>` : ""}
+        <span class="plan-l">${esc(linea)}</span>${(a => a ? `<span class="kv">${a}</span>` : "")(antesHtml(s, it, key))}
       </button>
       ${calor}
-      <div class="scs">${chips}</div>
+      ${sets.length ? `<div class="scs">${chips}</div>` : ""}
       ${lados}
       <div class="editor">${stepper("kg", edit.kg)}${stepper("reps", edit.reps)}</div>
       ${disc}
       ${rpeHtml(edit.rpe)}
-      <button class="link-row" data-open="${esc(key)}">${ICON.ajustes}<span>Variante, todas las series y comentario</span>${ICON.next}</button>
-      <button class="link-row" data-hist="${esc(hh.id)}" data-n="${esc(hh.n)}">${ICON.hist}<span>Historial de este ejercicio</span>${ICON.next}</button>
+      <div class="links"><button class="link-row" data-open="${esc(key)}">${ICON.ajustes}<span>Variante y comentario</span></button><button class="link-row" data-hist="${esc(hh.id)}" data-n="${esc(hh.n)}">${ICON.hist}<span>Historial</span></button></div>
     </div>${extra}</div></div>`;
 }
 function renderHoy() {
